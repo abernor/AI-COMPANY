@@ -1,0 +1,39 @@
+{% extends 'layout.html' %}
+{% block content %}
+<div class="card">
+    <h2>Sales & Inventory Analytics</h2>
+    <div class="grid">
+        <div class="card"><strong>Total sales:</strong> {{ sales_analytics.revenue or 0.0 }}</div>
+        <div class="card"><strong>Sale count:</strong> {{ sales_analytics.total_sales or 0 }}</div>
+        <div class="card"><strong>Average sale:</strong> {{ sales_analytics.avg_sale or 0.0 }}</div>
+        <div class="card"><strong>Products:</strong> {{ inventory_analytics.products_count or 0 }}</div>
+        <div class="card"><strong>Total stock:</strong> {{ inventory_analytics.total_stock or 0 }}</div>
+        <div class="card"><strong>Inventory value:</strong> {{ inventory_analytics.inventory_value or 0.0 }}</div>
+    </div>
+</div>
+<div class="card">
+    <h3>Today's Sales</h3>
+    <p>Total today: {{ total_today }}</p>
+    <table>
+        <thead><tr><th>ID</th><th>User</th><th>Total</th><th>Date</th></tr></thead>
+        <tbody>
+            {% for sale in sales %}
+            <tr>
+                <td>{{ sale.id }}</td>
+                <td>{{ sale.username }}</td>
+                <td>{{ '%.2f'|format(sale.total) }}</td>
+                <td>{{ sale.created_at }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="card">
+    <h3>Low Stock Alerts</h3>
+    {% if low_stock %}
+        <ul>{% for p in low_stock %}<li>{{ p.name }} — {{ p.stock }}</li>{% endfor %}</ul>
+    {% else %}
+        <p>No low stock items.</p>
+    {% endif %}
+</div>
+{% endblock %}

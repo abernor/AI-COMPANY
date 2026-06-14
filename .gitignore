@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.sqlite3
+mini_pos_system_data/
+.env

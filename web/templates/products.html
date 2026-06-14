@@ -1,0 +1,40 @@
+{% extends 'layout.html' %}
+{% block content %}
+<div class="card">
+    <h2>Products</h2>
+    <form method="post" style="display:grid; gap:12px;">
+        <input name="name" placeholder="Product name" required style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" />
+        <input name="sku" placeholder="SKU" required style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" />
+        <input name="price" type="number" step="0.01" placeholder="Price" required style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" />
+        <input name="stock" type="number" placeholder="Stock" required style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" />
+        <input name="low_stock_threshold" type="number" placeholder="Low stock threshold" value="5" style="padding:10px; border:1px solid #cbd5e1; border-radius:8px;" />
+        <button type="submit">Add product</button>
+    </form>
+</div>
+<div class="card">
+    <h3>Existing Products</h3>
+    <table>
+        <thead>
+            <tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th><th>Threshold</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+            {% for p in products %}
+            <tr>
+                <td>{{ p.sku }}</td>
+                <td>{{ p.name }}</td>
+                <td>{{ '%.2f'|format(p.price) }}</td>
+                <td>{{ p.stock }}</td>
+                <td>{{ p.low_stock_threshold }}</td>
+                <td>
+                    <form method="post" action="{{ url_for('update_product', product_id=p.id) }}" style="display:flex; gap:8px;">
+                        <input name="stock" type="number" value="{{ p.stock }}" min="0" style="width:80px; padding:8px;" />
+                        <input name="low_stock_threshold" type="number" value="{{ p.low_stock_threshold }}" min="0" style="width:80px; padding:8px;" />
+                        <button type="submit">Update</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

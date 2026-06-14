@@ -1,0 +1,30 @@
+{% extends 'layout.html' %}
+{% block content %}
+<div class="card">
+    <h2>Daily Closing Report</h2>
+    <p>Date: {{ today }}</p>
+    <p>Total sales today: {{ '%.2f'|format(total_today) }}</p>
+    <div style="margin:16px 0;"><a class="button" href="{{ url_for('export_pdf') }}">Export PDF</a></div>
+    <table>
+        <thead><tr><th>ID</th><th>User</th><th>Total</th><th>Date</th></tr></thead>
+        <tbody>
+            {% for sale in sales %}
+            <tr>
+                <td>{{ sale.id }}</td>
+                <td>{{ sale.username }}</td>
+                <td>{{ '%.2f'|format(sale.total) }}</td>
+                <td>{{ sale.created_at }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <div class="card" style="margin-top:20px;">
+        <h3>Low Stock Items</h3>
+        {% if low_stock %}
+            <ul>{% for p in low_stock %}<li>{{ p.name }} — {{ p.stock }}</li>{% endfor %}</ul>
+        {% else %}
+            <p>No low stock alerts.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

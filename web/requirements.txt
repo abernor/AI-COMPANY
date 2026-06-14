@@ -1,0 +1,4 @@
+Flask
+fpdf2
+gunicorn>=22.1.0
+pytest>=8.4.0

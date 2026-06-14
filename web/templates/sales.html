@@ -1,0 +1,25 @@
+{% extends 'layout.html' %}
+{% block content %}
+<div class="card">
+    <h2>Sales</h2>
+    <form method="post">
+        <table>
+            <thead>
+                <tr><th>SKU</th><th>Name</th><th>Price</th><th>Available</th><th>Quantity</th></tr>
+            </thead>
+            <tbody>
+                {% for p in products %}
+                <tr>
+                    <td>{{ p.sku }}</td>
+                    <td>{{ p.name }}</td>
+                    <td>{{ '%.2f'|format(p.price) }}</td>
+                    <td>{{ p.stock }}</td>
+                    <td><input type="number" name="quantity_{{ p.id }}" min="0" max="{{ p.stock }}" value="0" style="width:80px; padding:8px;" /></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <button type="submit" style="margin-top:16px;">Record Sale</button>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends 'layout.html' %}
+{% block content %}
+<div class="grid">
+    <div class="card">
+        <h3>Welcome, {{ user.username }}</h3>
+        <p class="small">Role: {{ user.role }}</p>
+        <p>Sales today: <strong>{{ sales_today }}</strong></p>
+        <p>Low stock items: <strong>{{ low_stock|length }}</strong></p>
+    </div>
+    <div class="card">
+        <h3>Low Stock Alerts</h3>
+        {% if low_stock %}
+            <ul>
+            {% for p in low_stock %}
+                <li>{{ p.name }} — stock {{ p.stock }} (threshold {{ p.low_stock_threshold }})</li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p>No low stock alerts right now.</p>
+        {% endif %}
+    </div>
+</div>
+<div class="card">
+    <h3>Product Overview</h3>
+    <table>
+        <thead>
+            <tr><th>SKU</th><th>Name</th><th>Price</th><th>Stock</th></tr>
+        </thead>
+        <tbody>
+            {% for p in products %}
+            <tr>
+                <td>{{ p.sku }}</td>
+                <td>{{ p.name }}</td>
+                <td>{{ '%.2f'|format(p.price) }}</td>
+                <td>{{ p.stock }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

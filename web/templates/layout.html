@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ title or 'Mini POS Business Dashboard' }}</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f4f6f8; color: #1f2937; }
+        header { background: #1f2937; color: #fff; padding: 16px 24px; }
+        nav a { color: #d1d5db; margin-right: 18px; text-decoration: none; }
+        nav a:hover { color: #fff; }
+        .container { max-width: 1080px; margin: 24px auto; padding: 0 16px; }
+        .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.05); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        th, td { padding: 12px 8px; border-bottom: 1px solid #e5e7eb; text-align: left; }
+        button, .button { background: #2563eb; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; text-decoration: none; display: inline-block; }
+        button:hover, .button:hover { background: #1d4ed8; }
+        .alert { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; }
+        .alert-error { background: #fee2e2; color: #991b1b; }
+        .alert-success { background: #dcfce7; color: #166534; }
+        .small { font-size: 0.95rem; color: #6b7280; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="container">
+            <h1>{{ title or 'Mini POS Business Dashboard' }}</h1>
+            <nav>
+                {% if user %}
+                <a href="{{ url_for('home') }}">Dashboard</a>
+                <a href="{{ url_for('products') }}">Products</a>
+                <a href="{{ url_for('sales') }}">Sales</a>
+                <a href="{{ url_for('reports') }}">Reports</a>
+                <a href="{{ url_for('daily_closing') }}">Daily Close</a>
+                <a href="{{ url_for('backup') }}">Backup</a>
+                <a href="{{ url_for('logout') }}">Logout</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+    </div>
+</body>
+</html>
