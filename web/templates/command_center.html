@@ -24,17 +24,27 @@
     .badge.bad { background: #fee2e2; color: #991b1b; }
     .health-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
     .feed li { padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.92rem; }
+    .cc-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 0.9rem; }
+    .cc-controls label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .cc-refresh-btn { background: #e5e7eb; color: #1f2937; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+    .cc-refresh-btn:hover { background: #d1d5db; }
+    #cc-updated { color: #6b7280; }
+    .pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 4px; }
+    .pulse.off { background: #9ca3af; }
 </style>
 
 <div class="card">
     <h2 style="margin-top:0;">AI Company Command Center</h2>
     <p class="small">
-        Live operational overview &middot; generated {{ status.generated_at[:19] }}Z &middot; viewed by {{ user.username }} ({{ user.role }})
+        Live operational overview &middot; generated <span id="cc-generated">{{ status.generated_at[:19] }}</span>Z &middot; viewed by {{ user.username }} ({{ user.role }})
     </p>
-    <div class="health-row">
-        <span class="badge {{ 'ok' if status.system.healthy else 'bad' }}">
-            System {{ 'HEALTHY' if status.system.healthy else 'DEGRADED' }}
-        </span>
+    <div class="cc-controls">
+        <label><input type="checkbox" id="cc-auto" checked /> <span class="pulse" id="cc-pulse"></span>Auto-refresh (10s)</label>
+        <button type="button" class="cc-refresh-btn" id="cc-refresh-now">Refresh now</button>
+        <span id="cc-updated">updated just now</span>
+    </div>
+    <div class="health-row" id="cc-health">
+        <span class="badge {{ 'ok' if status.system.healthy else 'bad' }}">System {{ 'HEALTHY' if status.system.healthy else 'DEGRADED' }}</span>
         <span class="badge {{ 'ok' if status.system.database else 'bad' }}">Database {{ 'up' if status.system.database else 'down' }}</span>
         <span class="badge {{ 'ok' if status.system.tables_ok else 'bad' }}">Schema {{ 'ok' if status.system.tables_ok else 'missing' }}</span>
         <span class="badge {{ 'ok' if status.system.data_dir_writable else 'bad' }}">Storage {{ 'writable' if status.system.data_dir_writable else 'read-only' }}</span>
@@ -43,7 +53,7 @@
 
 <div class="card">
     <h3 style="margin-top:0;">Business KPIs</h3>
-    <div class="cc-kpis">
+    <div class="cc-kpis" id="cc-kpis">
         <div class="kpi"><div class="value">{{ '%.2f'|format(status.business.revenue_total) }}</div><div class="label">Total Revenue</div></div>
         <div class="kpi"><div class="value">{{ '%.2f'|format(status.business.revenue_today) }}</div><div class="label">Revenue Today</div></div>
         <div class="kpi"><div class="value">{{ status.business.sales_count }}</div><div class="label">Total Sales</div></div>
@@ -59,7 +69,7 @@
     {% set totals = status.sales_trend | map(attribute='total') | list %}
     {% set max_total = totals | max %}
     {% if max_total <= 0 %}{% set max_total = 1 %}{% endif %}
-    <div class="chart">
+    <div class="chart" id="cc-chart">
         {% for point in status.sales_trend %}
         <div class="bar-col">
             <div class="amt">{{ '%.0f'|format(point.total) }}</div>
@@ -72,7 +82,7 @@
 
 <div class="card">
     <h3 style="margin-top:0;">Departments</h3>
-    <div class="dept-grid">
+    <div class="dept-grid" id="cc-departments">
         {% for dept in status.departments %}
         <div class="dept">
             <span class="dot {{ dept.state }}"></span>
@@ -87,17 +97,181 @@
 
 <div class="card">
     <h3 style="margin-top:0;">Recent Activity</h3>
+    <div id="cc-activity">
     {% if status.activity %}
-    <ul class="feed" style="list-style:none; padding:0; margin:0;">
+        <ul class="feed" style="list-style:none; padding:0; margin:0;">
         {% for item in status.activity %}
-        <li>
-            Sale <strong>#{{ item.id }}</strong> &mdash; {{ '%.2f'|format(item.total) }}
-            by {{ item.username }} <span class="small">at {{ item.created_at[:19] }}Z</span>
-        </li>
+            <li>
+                Sale <strong>#{{ item.id }}</strong> &mdash; {{ '%.2f'|format(item.total) }}
+                by {{ item.username }} <span class="small">at {{ item.created_at[:19] }}Z</span>
+            </li>
         {% endfor %}
-    </ul>
+        </ul>
     {% else %}
-    <p class="small">No transactions recorded yet.</p>
+        <p class="small">No transactions recorded yet.</p>
     {% endif %}
+    </div>
 </div>
+
+<script>
+(function () {
+    "use strict";
+    var INTERVAL_MS = 10000;
+    var lastUpdate = Date.now();
+    var timer = null;
+
+    function esc(value) {
+        var d = document.createElement("div");
+        d.textContent = String(value == null ? "" : value);
+        return d.innerHTML;
+    }
+    function fmt(n) { return Number(n).toFixed(2); }
+    function badge(ok, label) {
+        return '<span class="badge ' + (ok ? "ok" : "bad") + '">' + label + "</span>";
+    }
+    function byId(id) { return document.getElementById(id); }
+
+    function renderSystem(s) {
+        var sys = s.system || {};
+        var gen = byId("cc-generated");
+        if (gen) gen.textContent = String(s.generated_at || "").slice(0, 19);
+        var health = byId("cc-health");
+        if (health) {
+            health.innerHTML = [
+                badge(sys.healthy, "System " + (sys.healthy ? "HEALTHY" : "DEGRADED")),
+                badge(sys.database, "Database " + (sys.database ? "up" : "down")),
+                badge(sys.tables_ok, "Schema " + (sys.tables_ok ? "ok" : "missing")),
+                badge(sys.data_dir_writable, "Storage " + (sys.data_dir_writable ? "writable" : "read-only"))
+            ].join("");
+        }
+    }
+
+    function renderKpis(b) {
+        b = b || {};
+        var items = [
+            [fmt(b.revenue_total), "Total Revenue"],
+            [fmt(b.revenue_today), "Revenue Today"],
+            [b.sales_count, "Total Sales"],
+            [fmt(b.avg_sale), "Avg Sale"],
+            [b.product_count, "Products"],
+            [fmt(b.inventory_value), "Inventory Value"],
+            [b.low_stock_count, "Low Stock Alerts"]
+        ];
+        var box = byId("cc-kpis");
+        if (box) {
+            box.innerHTML = items.map(function (it) {
+                return '<div class="kpi"><div class="value">' + esc(it[0]) +
+                    '</div><div class="label">' + it[1] + "</div></div>";
+            }).join("");
+        }
+    }
+
+    function renderTrend(trend) {
+        trend = trend || [];
+        var max = 0;
+        trend.forEach(function (p) { if (p.total > max) max = p.total; });
+        if (max <= 0) max = 1;
+        var box = byId("cc-chart");
+        if (box) {
+            box.innerHTML = trend.map(function (p) {
+                var h = (p.total / max * 100).toFixed(1);
+                return '<div class="bar-col"><div class="amt">' + Math.round(p.total) +
+                    '</div><div class="bar" style="height:' + h + '%" title="' +
+                    esc(p.date) + ": " + fmt(p.total) + " (" + p.count + ' sales)"></div>' +
+                    '<div class="day">' + esc(String(p.date).slice(5)) + "</div></div>";
+            }).join("");
+        }
+    }
+
+    function renderDepartments(depts) {
+        depts = depts || [];
+        var box = byId("cc-departments");
+        if (box) {
+            box.innerHTML = depts.map(function (d) {
+                return '<div class="dept"><span class="dot ' + esc(d.state) +
+                    '"></span><div><div class="name">' + esc(d.name) +
+                    '</div><div class="metric">' + esc(d.metric) + " &middot; " +
+                    esc(d.state) + "</div></div></div>";
+            }).join("");
+        }
+    }
+
+    function renderActivity(items) {
+        items = items || [];
+        var box = byId("cc-activity");
+        if (!box) return;
+        if (!items.length) {
+            box.innerHTML = '<p class="small">No transactions recorded yet.</p>';
+            return;
+        }
+        box.innerHTML = '<ul class="feed" style="list-style:none; padding:0; margin:0;">' +
+            items.map(function (i) {
+                return "<li>Sale <strong>#" + esc(i.id) + "</strong> &mdash; " + fmt(i.total) +
+                    " by " + esc(i.username) + ' <span class="small">at ' +
+                    esc(String(i.created_at).slice(0, 19)) + "Z</span></li>";
+            }).join("") + "</ul>";
+    }
+
+    function setUpdatedLabel() {
+        var el = byId("cc-updated");
+        if (!el) return;
+        var secs = Math.round((Date.now() - lastUpdate) / 1000);
+        el.textContent = secs <= 1 ? "updated just now" : "updated " + secs + "s ago";
+    }
+
+    function refresh() {
+        return fetch("/api/company-status", { headers: { "Accept": "application/json" } })
+            .then(function (res) {
+                if (res.status === 401) {
+                    var el = byId("cc-updated");
+                    if (el) el.textContent = "session expired — please log in again";
+                    stopAuto();
+                    var pulse = byId("cc-pulse");
+                    if (pulse) pulse.classList.add("off");
+                    return null;
+                }
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                return res.json();
+            })
+            .then(function (s) {
+                if (!s) return;
+                renderSystem(s);
+                renderKpis(s.business);
+                renderTrend(s.sales_trend);
+                renderDepartments(s.departments);
+                renderActivity(s.activity);
+                lastUpdate = Date.now();
+                setUpdatedLabel();
+            })
+            .catch(function (e) {
+                var el = byId("cc-updated");
+                if (el) el.textContent = "refresh failed: " + e.message;
+            });
+    }
+
+    function startAuto() {
+        if (!timer) timer = setInterval(refresh, INTERVAL_MS);
+        var pulse = byId("cc-pulse");
+        if (pulse) pulse.classList.remove("off");
+    }
+    function stopAuto() {
+        if (timer) { clearInterval(timer); timer = null; }
+        var pulse = byId("cc-pulse");
+        if (pulse) pulse.classList.add("off");
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        var toggle = byId("cc-auto");
+        var manual = byId("cc-refresh-now");
+        if (toggle) {
+            toggle.addEventListener("change", function () {
+                if (toggle.checked) { startAuto(); refresh(); } else { stopAuto(); }
+            });
+        }
+        if (manual) manual.addEventListener("click", refresh);
+        setInterval(setUpdatedLabel, 1000);
+        startAuto();
+    });
+})();
+</script>
 {% endblock %}

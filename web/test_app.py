@@ -68,6 +68,17 @@ def test_command_center_loads_when_authenticated(test_client):
     test_client.get("/logout")
 
 
+def test_command_center_has_auto_refresh(test_client):
+    login_admin(test_client)
+    response = test_client.get("/command-center")
+    body = response.data
+    # Auto-refresh control + polling script targeting the JSON API must be present.
+    assert b'id="cc-auto"' in body
+    assert b"/api/company-status" in body
+    assert b"setInterval" in body
+    test_client.get("/logout")
+
+
 def test_api_company_status_requires_auth():
     with app.test_client() as fresh:
         response = fresh.get("/api/company-status")
