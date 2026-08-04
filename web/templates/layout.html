@@ -29,6 +29,7 @@
             <nav>
                 {% if user %}
                 <a href="{{ url_for('home') }}">Dashboard</a>
+                <a href="{{ url_for('command_center') }}">Command Center</a>
                 <a href="{{ url_for('products') }}">Products</a>
                 <a href="{{ url_for('sales') }}">Sales</a>
                 <a href="{{ url_for('reports') }}">Reports</a>

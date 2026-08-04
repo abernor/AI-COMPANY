@@ -1,0 +1,103 @@
+{% extends 'layout.html' %}
+{% block content %}
+<style>
+    .cc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+    .kpi { background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 12px rgba(0,0,0,0.05); }
+    .kpi .value { font-size: 1.8rem; font-weight: 700; color: #111827; }
+    .kpi .label { font-size: 0.85rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.03em; }
+    .dept-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .dept { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #e5e7eb; border-radius: 10px; }
+    .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .dot.healthy, .dot.active { background: #22c55e; }
+    .dot.idle { background: #9ca3af; }
+    .dot.warning, .dot.attention { background: #f59e0b; }
+    .dot.critical { background: #ef4444; }
+    .dept .name { font-weight: 600; }
+    .dept .metric { font-size: 0.85rem; color: #6b7280; }
+    .chart { display: flex; align-items: flex-end; gap: 10px; height: 180px; margin-top: 12px; }
+    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+    .bar { width: 70%; background: #2563eb; border-radius: 6px 6px 0 0; min-height: 2px; transition: height 0.3s; }
+    .bar-col .amt { font-size: 0.75rem; color: #374151; margin-bottom: 4px; }
+    .bar-col .day { font-size: 0.72rem; color: #9ca3af; margin-top: 6px; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.bad { background: #fee2e2; color: #991b1b; }
+    .health-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .feed li { padding: 8px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.92rem; }
+</style>
+
+<div class="card">
+    <h2 style="margin-top:0;">AI Company Command Center</h2>
+    <p class="small">
+        Live operational overview &middot; generated {{ status.generated_at[:19] }}Z &middot; viewed by {{ user.username }} ({{ user.role }})
+    </p>
+    <div class="health-row">
+        <span class="badge {{ 'ok' if status.system.healthy else 'bad' }}">
+            System {{ 'HEALTHY' if status.system.healthy else 'DEGRADED' }}
+        </span>
+        <span class="badge {{ 'ok' if status.system.database else 'bad' }}">Database {{ 'up' if status.system.database else 'down' }}</span>
+        <span class="badge {{ 'ok' if status.system.tables_ok else 'bad' }}">Schema {{ 'ok' if status.system.tables_ok else 'missing' }}</span>
+        <span class="badge {{ 'ok' if status.system.data_dir_writable else 'bad' }}">Storage {{ 'writable' if status.system.data_dir_writable else 'read-only' }}</span>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0;">Business KPIs</h3>
+    <div class="cc-kpis">
+        <div class="kpi"><div class="value">{{ '%.2f'|format(status.business.revenue_total) }}</div><div class="label">Total Revenue</div></div>
+        <div class="kpi"><div class="value">{{ '%.2f'|format(status.business.revenue_today) }}</div><div class="label">Revenue Today</div></div>
+        <div class="kpi"><div class="value">{{ status.business.sales_count }}</div><div class="label">Total Sales</div></div>
+        <div class="kpi"><div class="value">{{ '%.2f'|format(status.business.avg_sale) }}</div><div class="label">Avg Sale</div></div>
+        <div class="kpi"><div class="value">{{ status.business.product_count }}</div><div class="label">Products</div></div>
+        <div class="kpi"><div class="value">{{ '%.2f'|format(status.business.inventory_value) }}</div><div class="label">Inventory Value</div></div>
+        <div class="kpi"><div class="value">{{ status.business.low_stock_count }}</div><div class="label">Low Stock Alerts</div></div>
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0;">Sales Trend (last 7 days)</h3>
+    {% set totals = status.sales_trend | map(attribute='total') | list %}
+    {% set max_total = totals | max %}
+    {% if max_total <= 0 %}{% set max_total = 1 %}{% endif %}
+    <div class="chart">
+        {% for point in status.sales_trend %}
+        <div class="bar-col">
+            <div class="amt">{{ '%.0f'|format(point.total) }}</div>
+            <div class="bar" style="height: {{ (point.total / max_total * 100) | round(1) }}%;" title="{{ point.date }}: {{ '%.2f'|format(point.total) }} ({{ point.count }} sales)"></div>
+            <div class="day">{{ point.date[5:] }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0;">Departments</h3>
+    <div class="dept-grid">
+        {% for dept in status.departments %}
+        <div class="dept">
+            <span class="dot {{ dept.state }}"></span>
+            <div>
+                <div class="name">{{ dept.name }}</div>
+                <div class="metric">{{ dept.metric }} &middot; {{ dept.state }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="margin-top:0;">Recent Activity</h3>
+    {% if status.activity %}
+    <ul class="feed" style="list-style:none; padding:0; margin:0;">
+        {% for item in status.activity %}
+        <li>
+            Sale <strong>#{{ item.id }}</strong> &mdash; {{ '%.2f'|format(item.total) }}
+            by {{ item.username }} <span class="small">at {{ item.created_at[:19] }}Z</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="small">No transactions recorded yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

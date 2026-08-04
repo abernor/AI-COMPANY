@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import sqlite3
 from flask import Flask, redirect, render_template, request, session, url_for, send_file, flash
@@ -358,6 +358,161 @@ def backup():
         with sqlite3.connect(str(backup_file)) as backup_conn:
             conn.backup(backup_conn)
     return send_file(str(backup_file), as_attachment=True)
+
+
+def gather_company_status():
+    """Collect real operational metrics for the company command center.
+
+    Every value here is derived from the live POS database or the filesystem —
+    there is no simulated or hard-coded activity.
+    """
+    now = datetime.now(timezone.utc)
+    today = now.date().isoformat()
+
+    # --- System health ---------------------------------------------------
+    system = {"database": False, "tables_ok": False, "data_dir_writable": False}
+    required_tables = {"users", "products", "transactions", "transaction_items"}
+    try:
+        with get_connection() as conn:
+            names = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()}
+        system["database"] = True
+        system["tables_ok"] = required_tables.issubset(names)
+    except sqlite3.Error:
+        pass
+    system["data_dir_writable"] = os.access(DATA_DIR, os.W_OK)
+    system["healthy"] = all(
+        (system["database"], system["tables_ok"], system["data_dir_writable"])
+    )
+
+    # --- Business KPIs ---------------------------------------------------
+    totals = query_db(
+        "SELECT COUNT(*) AS sales_count, COALESCE(SUM(total), 0) AS revenue, "
+        "COALESCE(AVG(total), 0) AS avg_sale FROM transactions",
+        one=True,
+    )
+    today_row = query_db(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total "
+        "FROM transactions WHERE DATE(created_at) = ?",
+        (today,),
+        one=True,
+    )
+    inventory = query_db(
+        "SELECT COUNT(*) AS product_count, COALESCE(SUM(stock), 0) AS total_stock, "
+        "COALESCE(SUM(price * stock), 0) AS inventory_value FROM products",
+        one=True,
+    )
+    low_stock = query_db(
+        "SELECT * FROM products WHERE stock <= low_stock_threshold ORDER BY stock ASC"
+    )
+    business = {
+        "revenue_total": round(totals["revenue"], 2),
+        "sales_count": totals["sales_count"],
+        "avg_sale": round(totals["avg_sale"], 2),
+        "revenue_today": round(today_row["total"], 2),
+        "sales_today": today_row["count"],
+        "product_count": inventory["product_count"],
+        "total_stock": inventory["total_stock"],
+        "inventory_value": round(inventory["inventory_value"], 2),
+        "low_stock_count": len(low_stock),
+    }
+
+    # --- 7-day sales trend ----------------------------------------------
+    sales_trend = []
+    for offset in range(6, -1, -1):
+        day = (now.date() - timedelta(days=offset)).isoformat()
+        row = query_db(
+            "SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS total "
+            "FROM transactions WHERE DATE(created_at) = ?",
+            (day,),
+            one=True,
+        )
+        sales_trend.append(
+            {"date": day, "total": round(row["total"], 2), "count": row["count"]}
+        )
+
+    # --- Departments (state derived from real metrics) ------------------
+    backups_dir = DATA_DIR / "backups"
+    last_backup = None
+    if backups_dir.exists():
+        backup_files = sorted(backups_dir.glob("pos_backup_*.db"))
+        if backup_files:
+            last_backup = datetime.fromtimestamp(
+                backup_files[-1].stat().st_mtime, tz=timezone.utc
+            ).isoformat()
+    departments = [
+        {
+            "name": "Sales",
+            "metric": f"{today_row['count']} sale(s) today",
+            "state": "active" if today_row["count"] > 0 else "idle",
+        },
+        {
+            "name": "Inventory",
+            "metric": f"{inventory['product_count']} product(s), {len(low_stock)} low",
+            "state": "warning" if low_stock else "healthy",
+        },
+        {
+            "name": "Finance",
+            "metric": f"{business['revenue_total']:.2f} total revenue",
+            "state": "healthy",
+        },
+        {
+            "name": "Operations",
+            "metric": f"last backup {last_backup[:10] if last_backup else 'none'}",
+            "state": "healthy" if last_backup else "attention",
+        },
+        {
+            "name": "System",
+            "metric": "all services online" if system["healthy"] else "check required",
+            "state": "healthy" if system["healthy"] else "critical",
+        },
+    ]
+
+    # --- Recent activity feed -------------------------------------------
+    recent = query_db(
+        "SELECT t.id, t.total, t.created_at, u.username FROM transactions t "
+        "JOIN users u ON t.user_id = u.id ORDER BY t.created_at DESC LIMIT 10"
+    )
+    activity = [
+        {
+            "id": row["id"],
+            "total": round(row["total"], 2),
+            "created_at": row["created_at"],
+            "username": row["username"],
+        }
+        for row in recent
+    ]
+
+    return {
+        "generated_at": now.isoformat(),
+        "system": system,
+        "business": business,
+        "sales_trend": sales_trend,
+        "departments": departments,
+        "activity": activity,
+    }
+
+
+@app.route("/command-center")
+def command_center():
+    user = current_user()
+    if not user:
+        return redirect(url_for("login"))
+    status = gather_company_status()
+    return render_template(
+        "command_center.html",
+        user=user,
+        status=status,
+        title="AI Company Command Center",
+    )
+
+
+@app.route("/api/company-status")
+def api_company_status():
+    if not current_user():
+        return {"error": "unauthorized"}, 401
+    return gather_company_status(), 200
 
 
 @app.route("/health")
